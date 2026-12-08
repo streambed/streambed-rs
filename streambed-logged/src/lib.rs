@@ -507,74 +507,72 @@ impl CommitLog for FileLog {
                         .open_files(task_open_options.clone(), false)
                         .into_iter();
                     match topic_files.next() {
-                        Some(Ok(mut topic_file)) => loop {
-                            let Ok(len) = read_buf(&mut topic_file, &mut buf) else {
-                                break;
-                            };
+                        Some(Ok(mut topic_file)) => {
+                            while let Ok(len) = read_buf(&mut topic_file, &mut buf) {
+                                let decode_fn = if len == 0 {
+                                    StorableRecordDecoder::decode_eof
+                                } else {
+                                    StorableRecordDecoder::decode
+                                };
+                                let mut r = decode_fn(&mut decoder, &mut buf);
+                                while let Ok(Some(record)) = r {
+                                    if task_offset.is_none() || Some(record.offset) > task_offset {
+                                        let consumer_record = ConsumerRecord {
+                                            topic: task_topic.clone(),
+                                            headers: record
+                                                .headers
+                                                .into_iter()
+                                                .map(|h| Header {
+                                                    key: h.key,
+                                                    value: h.value,
+                                                })
+                                                .collect(),
+                                            timestamp: record.timestamp,
+                                            key: record.key,
+                                            value: record.value,
+                                            partition: 0,
+                                            offset: record.offset,
+                                        };
 
-                            let decode_fn = if len == 0 {
-                                StorableRecordDecoder::decode_eof
-                            } else {
-                                StorableRecordDecoder::decode
-                            };
-                            let mut r = decode_fn(&mut decoder, &mut buf);
-                            while let Ok(Some(record)) = r {
-                                if task_offset.is_none() || Some(record.offset) > task_offset {
-                                    let consumer_record = ConsumerRecord {
-                                        topic: task_topic.clone(),
-                                        headers: record
-                                            .headers
-                                            .into_iter()
-                                            .map(|h| Header {
-                                                key: h.key,
-                                                value: h.value,
-                                            })
-                                            .collect(),
-                                        timestamp: record.timestamp,
-                                        key: record.key,
-                                        value: record.value,
-                                        partition: 0,
-                                        offset: record.offset,
-                                    };
+                                        trace!("Consumed record: {:?}", consumer_record);
 
-                                    trace!("Consumed record: {:?}", consumer_record);
+                                        if task_tx.send(consumer_record).await.is_err() {
+                                            break 'outer;
+                                        }
 
-                                    if task_tx.send(consumer_record).await.is_err() {
-                                        break 'outer;
+                                        task_offset = Some(record.offset)
                                     }
 
-                                    task_offset = Some(record.offset)
+                                    r = decode_fn(&mut decoder, &mut buf);
                                 }
-
-                                r = decode_fn(&mut decoder, &mut buf);
-                            }
-                            match r {
-                                Ok(Some(_)) => (), // Should never happen
-                                Ok(None) if len == 0 => match topic_files.next() {
-                                    Some(Ok(tf)) => topic_file = tf,
-                                    Some(Err(e)) => {
-                                        warn!("Error consuming topic file: {e} - aborting subscription for {task_topic}");
-                                        break 'outer;
-                                    }
-                                    None => {
+                                match r {
+                                    Ok(Some(_)) => (), // Should never happen
+                                    Ok(None) if len == 0 => match topic_files.next() {
+                                        Some(Ok(tf)) => topic_file = tf,
+                                        Some(Err(e)) => {
+                                            warn!("Error consuming topic file: {e} - aborting subscription for {task_topic}");
+                                            break 'outer;
+                                        }
+                                        None => {
+                                            if task_tx.is_closed() {
+                                                break 'outer;
+                                            }
+                                            time::sleep(TOPIC_FILE_CONSUMER_POLL).await;
+                                            continue 'outer;
+                                        }
+                                    },
+                                    Ok(None) => (),
+                                    Err(e) => {
                                         if task_tx.is_closed() {
                                             break 'outer;
                                         }
+                                        trace!("Topic is corrupt for {topic_file:?}. Error {e} occurred when subscribed. Retrying.");
                                         time::sleep(TOPIC_FILE_CONSUMER_POLL).await;
                                         continue 'outer;
                                     }
-                                },
-                                Ok(None) => (),
-                                Err(e) => {
-                                    if task_tx.is_closed() {
-                                        break 'outer;
-                                    }
-                                    trace!("Topic is corrupt for {topic_file:?}. Error {e} occurred when subscribed. Retrying.");
-                                    time::sleep(TOPIC_FILE_CONSUMER_POLL).await;
-                                    continue 'outer;
                                 }
                             }
-                        },
+                        }
                         Some(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => {
                             if task_tx.is_closed() {
                                 break;
@@ -640,11 +638,12 @@ fn find_offset(
         Some(Ok(mut topic_file)) => {
             let mut buf = BytesMut::with_capacity(read_buffer_size);
             let mut decoder = StorableRecordDecoder::new(max_record_size);
-            let mut beginning_offset = None;
-            let mut end_offset = None;
+            let mut offsets = None;
             loop {
-                let Ok(len) = read_buf(&mut topic_file, &mut buf) else {
-                    break;
+                let len = match read_buf(&mut topic_file, &mut buf) {
+                    Ok(len) => len,
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(e) => return Err(e),
                 };
 
                 let decode_fn = if len == 0 {
@@ -653,12 +652,12 @@ fn find_offset(
                     StorableRecordDecoder::decode
                 };
                 while let Some(record) = decode_fn(&mut decoder, &mut buf)? {
-                    if beginning_offset.is_none() {
-                        beginning_offset = Some(record.offset);
-                        end_offset = Some(record.offset);
-                    } else {
-                        end_offset = Some(record.offset);
-                    }
+                    offsets
+                        .get_or_insert(PartitionOffsets {
+                            beginning_offset: record.offset,
+                            end_offset: record.offset,
+                        })
+                        .end_offset = record.offset;
                 }
                 if len == 0 {
                     match topic_files.next() {
@@ -668,10 +667,7 @@ fn find_offset(
                     }
                 }
             }
-            Ok(Some(PartitionOffsets {
-                beginning_offset: beginning_offset.unwrap_or(0),
-                end_offset: end_offset.unwrap_or(0),
-            }))
+            Ok(offsets)
         }
         Some(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Some(Err(e)) => Err(e),
@@ -690,11 +686,7 @@ fn recover_active_file(
     let mut buf = BytesMut::with_capacity(read_buffer_size);
     let mut decoder = StorableRecordDecoder::new(max_record_size);
     let mut bytes_read = None;
-    loop {
-        let Ok(len) = read_buf(&mut topic_file, &mut buf) else {
-            break;
-        };
-
+    while let Ok(len) = read_buf(&mut topic_file, &mut buf) {
         let before_decode_len = buf.len();
 
         let decode_fn = if len == 0 {
@@ -788,6 +780,24 @@ mod tests {
 
     use super::*;
 
+    #[cfg(unix)]
+    #[test]
+    fn test_find_offset_read_error() {
+        let logged_dir = env::temp_dir().join(format!(
+            "streambed-test-find-offset-read-error-{}",
+            std::process::id()
+        ));
+        let topic = Topic::from("my-topic");
+        let topic_path = logged_dir.join(topic.as_str());
+        std::fs::create_dir_all(&topic_path).unwrap();
+        let topic_file_op = TopicFileOp::new(logged_dir.clone(), topic);
+        let result = find_offset(&topic_file_op, 1024, 1024, false);
+        std::fs::remove_dir(&topic_path).unwrap();
+        std::fs::remove_dir(&logged_dir).unwrap();
+
+        assert!(result.is_err());
+    }
+
     #[test(tokio::test)]
     async fn test_produce_consume() {
         let logged_dir = env::temp_dir().join("test_produce_consume");
@@ -797,11 +807,16 @@ mod tests {
         let _ = fs::create_dir_all(&logged_dir).await;
         println!("Writing to {logged_dir}");
 
-        let cl = FileLog::new(logged_dir);
+        let cl = FileLog::new(logged_dir.clone());
         let task_cl = cl.clone();
 
         let topic = Topic::from("my-topic");
 
+        assert!(cl.offsets(topic.clone(), 0).await.is_none());
+
+        fs::File::create(Path::new(&logged_dir).join(topic.as_str()))
+            .await
+            .unwrap();
         assert!(cl.offsets(topic.clone(), 0).await.is_none());
 
         let task_topic = topic.clone();
