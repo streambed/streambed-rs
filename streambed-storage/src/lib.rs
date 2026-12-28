@@ -2,7 +2,7 @@
 
 pub mod args;
 
-use rand::RngCore;
+use rand::Rng;
 use serde::{de::DeserializeOwned, Serialize};
 use std::{error::Error, path::Path};
 use streambed::{decrypt_buf, encrypt_struct, secret_store};
@@ -50,7 +50,7 @@ where
     T: Serialize,
     S: FnOnce(&T) -> Result<Vec<u8>, SE>,
     F: FnOnce() -> U,
-    U: RngCore,
+    U: Rng,
 {
     if let Some(buf) = encrypt_struct(ss, secret_path, serialize, rng, state).await {
         let mut f = fs::File::create(state_storage_path).await?;

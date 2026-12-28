@@ -8,7 +8,7 @@ repository.workspace = true
 description = "Patterns for working with streambed"
 
 [dependencies]
-async-trait = { workspace = true }
+async-trait.workspace = true
 tokio = { workspace = true, features = [ "sync" ] }
 
 [dev-dependencies.tokio]

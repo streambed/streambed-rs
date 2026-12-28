@@ -1,10 +1,10 @@
 //! Helpers to encrypt and decrypt things, particularly message payloads.
 
 use aes::{
-    cipher::{generic_array::GenericArray, BlockEncrypt},
+    cipher::{Block, BlockCipherEncrypt, KeyInit},
     Aes128,
 };
-use rand::RngCore;
+use rand::Rng;
 use sha2::{Digest, Sha256, Sha512};
 
 use hmac::Hmac;
@@ -18,7 +18,7 @@ pub const SALT_SIZE: usize = 12;
 /// Generate a random salt for the required SALT_SIZE.
 pub fn salt<T>(rng: &mut T) -> [u8; SALT_SIZE]
 where
-    T: RngCore,
+    T: Rng,
 {
     let mut bytes = [0; SALT_SIZE];
     rng.fill_bytes(&mut bytes);
@@ -39,21 +39,17 @@ pub fn decrypt(bytes: &mut [u8], key: &[u8; KEY_SIZE], salt: &[u8; SALT_SIZE]) {
 /// LoRaWAN FRMPayloads. For more information on CTR:
 /// <https://en.wikipedia.org/wiki/Block_cipher_mode_of_operation#Counter_(CTR)>
 pub fn encrypt(bytes: &mut [u8], key: &[u8; KEY_SIZE], salt: &[u8; SALT_SIZE]) {
-    use aes::cipher::KeyInit;
-    let key = GenericArray::from_slice(key);
-    let cipher = Aes128::new(key);
+    let cipher = Aes128::new(key.into());
 
     let bytes_len = bytes.len();
 
     let block_count = (bytes_len.max(1) - 1) / BLOCKSIZE + 1;
     let mut blocks = Vec::with_capacity(block_count);
-    let mut block = Vec::<u8>::with_capacity(BLOCKSIZE);
     for i in 1..=block_count {
-        block.clear();
-        let bytes = (i as u32).to_be_bytes();
-        block.extend_from_slice(&bytes);
-        block.extend_from_slice(salt);
-        blocks.push(GenericArray::clone_from_slice(&block));
+        let mut block = Block::<Aes128>::default();
+        block[..4].copy_from_slice(&(i as u32).to_be_bytes());
+        block[4..].copy_from_slice(salt);
+        blocks.push(block);
     }
     cipher.encrypt_blocks(&mut blocks);
 
@@ -73,7 +69,7 @@ pub fn encrypt(bytes: &mut [u8], key: &[u8; KEY_SIZE], salt: &[u8; SALT_SIZE]) {
 /// Sign an array of bytes using a key. Given the same bytes and key, this will always
 /// result in the same output.
 pub fn sign(bytes: &[u8], key: &[u8]) -> Vec<u8> {
-    use hmac::Mac;
+    use hmac::{KeyInit, Mac};
     let mut mac = HmacSha256::new_from_slice(key).unwrap();
     mac.update(bytes);
     mac.finalize().into_bytes().to_vec()
@@ -81,7 +77,7 @@ pub fn sign(bytes: &[u8], key: &[u8]) -> Vec<u8> {
 
 /// Verify that a signed value is equal to an original array of bytes
 pub fn verify(bytes: &[u8], key: &[u8], compare_bytes: &[u8]) -> bool {
-    use hmac::Mac;
+    use hmac::{KeyInit, Mac};
     let mut mac = HmacSha256::new_from_slice(key).unwrap();
     mac.update(bytes);
     mac.verify_slice(compare_bytes).is_ok()

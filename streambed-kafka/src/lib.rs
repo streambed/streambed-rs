@@ -53,10 +53,10 @@ type OffsetMap = HashMap<(Topic, u32), u64>;
 impl KafkaRestCommitLog {
     /// Establish a new commit log session.
     pub fn new(server: Url, server_cert: Option<Certificate>, tls_insecure: bool) -> Self {
-        let client = Client::builder().danger_accept_invalid_certs(tls_insecure);
+        let client = Client::builder().tls_danger_accept_invalid_certs(tls_insecure);
 
         let client = if let Some(cert) = server_cert {
-            client.add_root_certificate(cert)
+            client.tls_certs_merge([cert])
         } else {
             client
         };

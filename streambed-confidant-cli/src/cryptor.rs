@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use rand::RngCore;
+use rand::Rng;
 use serde_json::Value;
 use streambed::{
     crypto::{self, SALT_SIZE},
@@ -107,7 +107,7 @@ pub async fn encrypt(
     // isn't one.
     if get_secret_value(&ss, path).await.is_none() {
         let mut key = vec![0; 16];
-        rand::thread_rng().fill_bytes(&mut key);
+        rand::rng().fill_bytes(&mut key);
         let data = HashMap::from([("value".to_string(), hex::encode(key))]);
         ss.create_secret(path, SecretData { data })
             .await
@@ -115,7 +115,7 @@ pub async fn encrypt(
     }
 
     fn process(key: Vec<u8>, mut data_bytes: Vec<u8>) -> Option<Vec<u8>> {
-        let salt = crypto::salt(&mut rand::thread_rng());
+        let salt = crypto::salt(&mut rand::rng());
         crypto::encrypt(&mut data_bytes, &key.try_into().ok()?, &salt);
         let mut buf = Vec::with_capacity(SALT_SIZE + data_bytes.len());
         buf.extend(salt);

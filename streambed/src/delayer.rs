@@ -4,33 +4,33 @@
 
 use std::time::Duration;
 
-use exponential_backoff::Backoff;
+use exponential_backoff::{Backoff, IntoIter};
 use tokio::time;
 
 pub struct Delayer {
     backoff: Backoff,
-    retry_attempt: u32,
+    delays: IntoIter,
 }
 
 impl Delayer {
     pub async fn delay(&mut self) {
-        let delay = if let Some(d) = self.backoff.next(self.retry_attempt) {
+        let delay = if let Some(d) = self.delays.next().flatten() {
             d
         } else {
-            self.retry_attempt = 0;
-            self.backoff.next(self.retry_attempt).unwrap()
+            self.delays = self.backoff.iter();
+            self.delays.next().flatten().unwrap()
         };
         time::sleep(delay).await;
-        self.retry_attempt = self.retry_attempt.wrapping_add(1);
     }
 }
 
 impl Default for Delayer {
     fn default() -> Self {
-        let backoff = Backoff::new(8, Duration::from_millis(100), Duration::from_secs(10));
+        // Keep nine delays per cycle; the final attempt has no delay in backoff 2.
+        let backoff = Backoff::new(10, Duration::from_millis(100), Duration::from_secs(10));
         Self {
+            delays: backoff.iter(),
             backoff,
-            retry_attempt: 0,
         }
     }
 }

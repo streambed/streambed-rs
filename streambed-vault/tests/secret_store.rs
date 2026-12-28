@@ -5,28 +5,25 @@ use std::{
 };
 
 use http::Method;
+use http_body_util::{BodyExt, Full};
 use streambed_test::server;
 use streambed_vault::VaultSecretStore;
 
 use reqwest::Url;
 use std::str;
 use streambed::secret_store::*;
-use tokio_stream::StreamExt;
 
 #[tokio::test]
 async fn get_http_vault_secret_with_auth() {
     static HTTP_REQUESTS: AtomicUsize = AtomicUsize::new(0);
 
-    let server = server::http(move |mut req| async move {
+    let server = server::http(move |req| async move {
         let _ = HTTP_REQUESTS.fetch_add(1, Ordering::Relaxed);
         let body = match (req.method(), req.uri().to_string().as_ref()) {
             (&Method::POST, "/v1/auth/approle/login") => {
                 assert!(req.headers().get("X-Vault-Token").is_none());
 
-                let mut req_body: Vec<u8> = Vec::new();
-                while let Some(item) = req.body_mut().next().await {
-                    req_body.extend(&*item.unwrap());
-                }
+                let req_body = req.into_body().collect().await.unwrap().to_bytes();
 
                 assert_eq!(
                     str::from_utf8(&req_body),
@@ -98,7 +95,7 @@ async fn get_http_vault_secret_with_auth() {
             }
             _ => panic!("Unexpected uri"),
         };
-        http::Response::new(body.into())
+        http::Response::new(Full::from(body))
     });
 
     let server_addr = server.addr();
@@ -163,16 +160,13 @@ async fn get_http_vault_secret_with_auth() {
 async fn userpass_auth() {
     static HTTP_REQUESTS: AtomicUsize = AtomicUsize::new(0);
 
-    let server = server::http(move |mut req| async move {
+    let server = server::http(move |req| async move {
         let _ = HTTP_REQUESTS.fetch_add(1, Ordering::Relaxed);
         let body = match (req.method(), req.uri().to_string().as_ref()) {
             (&Method::POST, "/v1/auth/userpass/login/some-user") => {
                 assert!(req.headers().get("X-Vault-Token").is_none());
 
-                let mut req_body: Vec<u8> = Vec::new();
-                while let Some(item) = req.body_mut().next().await {
-                    req_body.extend(&*item.unwrap());
-                }
+                let req_body = req.into_body().collect().await.unwrap().to_bytes();
 
                 assert_eq!(str::from_utf8(&req_body), Ok(r#"{"password":"some-pass"}"#));
 
@@ -213,10 +207,7 @@ async fn userpass_auth() {
             (&Method::POST, "/v1/auth/userpass/users/some-user") => {
                 assert_eq!(req.headers()["X-Vault-Token"], "hvs.CAESICKLN-7ZJbKHLWZFcJ-XVYIUdeCyb7ZUEoFz7vqq856VGh4KHGh2cy52UnhKaVdJMmtjazV5aVNFdFdGWndJM0c");
 
-                let mut req_body: Vec<u8> = Vec::new();
-                while let Some(item) = req.body_mut().next().await {
-                    req_body.extend(&*item.unwrap());
-                }
+                let req_body = req.into_body().collect().await.unwrap().to_bytes();
 
                 assert_eq!(
                     str::from_utf8(&req_body),
@@ -227,7 +218,7 @@ async fn userpass_auth() {
             }
             _ => panic!("Unexpected uri"),
         };
-        http::Response::new(body.into())
+        http::Response::new(Full::from(body))
     });
 
     let server_addr = server.addr();

@@ -8,10 +8,10 @@ repository.workspace = true
 description = "Functionality for loading an persisting structures"
 
 [dependencies]
-async-trait = { workspace = true }
+async-trait.workspace = true
 clap = { workspace = true, features = ["derive", "env"] }
-humantime = { workspace = true }
-rand = { workspace = true }
+humantime.workspace = true
+rand.workspace = true
 serde = { workspace = true, features = ["derive"] }
-streambed = { workspace = true }
+streambed.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util"] }
