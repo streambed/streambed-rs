@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crypto::SALT_SIZE;
 use log::{debug, info, warn};
-use rand::RngCore;
+use rand::Rng;
 #[cfg(feature = "reqwest")]
 use reqwest::Certificate;
 use serde::{Deserialize, Serialize};
@@ -188,7 +188,7 @@ where
     T: Serialize,
     S: FnOnce(&T) -> Result<Vec<u8>, SE>,
     F: FnOnce() -> U,
-    U: RngCore,
+    U: Rng,
 {
     get_secret_value(ss, secret_path)
         .await
@@ -208,7 +208,7 @@ where
     T: Serialize,
     S: FnOnce(&T) -> Result<Vec<u8>, SE>,
     F: FnOnce() -> U,
-    U: RngCore,
+    U: Rng,
 {
     if let Ok(s) = hex::decode(secret_value) {
         if let Ok(mut bytes) = serialize(t) {

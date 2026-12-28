@@ -4,7 +4,7 @@ use crate::database;
 use std::collections::HashMap;
 use streambed_patterns::ask::Ask;
 use tokio::sync::mpsc;
-use warp::{hyper::StatusCode, Filter, Rejection, Reply};
+use warp::{http::StatusCode, Filter, Rejection, Reply};
 
 /// Declares routes to serve our HTTP interface.
 pub fn routes(

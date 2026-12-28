@@ -4,6 +4,9 @@ use serde::Deserialize;
 use streambed_kafka::KafkaRestCommitLog;
 
 use async_stream::stream;
+use bytes::Bytes;
+use http_body_util::{BodyExt, Full, StreamBody};
+use hyper::body::Frame;
 use reqwest::Url;
 use serde_json::json;
 use streambed::commit_log::*;
@@ -12,13 +15,10 @@ use tokio_stream::StreamExt;
 
 #[tokio::test]
 async fn kafka_rest_scoped_subscribe() {
-    let server = server::http(move |mut req| async move {
+    let server = server::http(move |req| async move {
         assert_eq!(req.uri(), "/consumers/farmo-integrator");
 
-        let mut req_body = Vec::new();
-        while let Some(item) = req.body_mut().next().await {
-            req_body.extend(&*item.unwrap());
-        }
+        let req_body = req.into_body().collect().await.unwrap().to_bytes();
 
         let req_body = serde_json::from_slice::<Consumer>(&req_body).unwrap();
         assert_eq!(
@@ -59,7 +59,8 @@ async fn kafka_rest_scoped_subscribe() {
             tokio::time::sleep(Duration::from_millis(500)).await;
         };
 
-        let body = hyper::Body::wrap_stream(stream);
+        let body =
+            StreamBody::new(stream.map(|chunk| chunk.map(|data| Frame::data(Bytes::from(data)))));
 
         http::Response::new(body)
     });
@@ -125,13 +126,10 @@ struct ProduceRequest {
 
 #[tokio::test]
 async fn kafka_publish() {
-    let server = server::http(move |mut req| async move {
+    let server = server::http(move |req| async move {
         assert_eq!(req.uri(), "/topics/default:end-device-events");
 
-        let mut req_body = Vec::new();
-        while let Some(item) = req.body_mut().next().await {
-            req_body.extend(&*item.unwrap());
-        }
+        let req_body = req.into_body().collect().await.unwrap().to_bytes();
 
         let req_body = serde_json::from_slice::<ProduceRequest>(&req_body).unwrap();
         assert_eq!(
@@ -169,7 +167,7 @@ async fn kafka_publish() {
             }
         );
 
-        http::Response::new(body.to_string().into())
+        http::Response::new(Full::new(Bytes::from(body.to_string())))
     });
 
     let server_addr = server.addr();
@@ -212,7 +210,7 @@ async fn kafka_offsets() {
             }
         );
 
-        http::Response::new(body.to_string().into())
+        http::Response::new(Full::new(Bytes::from(body.to_string())))
     });
 
     let server_addr = server.addr();

@@ -8,6 +8,9 @@ repository.workspace = true
 description = "A collection of utilities that facilitate unit and integration testing"
 
 [dependencies]
-http = { workspace = true }
-hyper = { workspace = true, default-features = false, features = ["tcp", "stream", "http1", "http2", "client", "server", "runtime"] }
-tokio = { workspace = true }
+bytes.workspace = true
+http.workspace = true
+hyper = { workspace = true, features = ["server"] }
+hyper-util = { workspace = true, features = ["server-auto", "server-graceful", "tokio"] }
+log.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }

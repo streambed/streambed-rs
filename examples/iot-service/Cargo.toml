@@ -5,26 +5,26 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-async-stream = { workspace = true }
-chrono = { workspace = true }
-ciborium = { workspace = true }
+async-stream.workspace = true
+chrono.workspace = true
+ciborium.workspace = true
 clap = { workspace = true, features = ["derive", "env"] }
-env_logger = { workspace = true }
-hex = { workspace = true }
-humantime = { workspace = true }
-log = { workspace = true }
+env_logger.workspace = true
+hex.workspace = true
+humantime.workspace = true
+log.workspace = true
 postcard = { workspace = true, default-features = false, features = ["use-std"] }
-scopeguard = { workspace = true }
+scopeguard.workspace = true
 serde = { workspace = true, features = ["derive"] }
 tokio = { workspace = true, features = ["full"] }
-tokio-stream = { workspace = true }
+tokio-stream.workspace = true
 tokio-util = { workspace = true, features = ["codec"] }
-warp = { workspace = true }
+warp = { workspace = true, features = ["server"] }
 
 streambed = { path = "../../streambed" }
 streambed-logged = { path = "../../streambed-logged" }
 streambed-patterns = { path = "../../streambed-patterns" }
 
 [dev-dependencies]
-env_logger = { workspace = true }
-test-log = { workspace = true }
+env_logger.workspace = true
+test-log.workspace = true

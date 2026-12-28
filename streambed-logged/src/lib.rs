@@ -712,8 +712,7 @@ fn recover_active_file(
         }
 
         let consumed_bytes = (before_decode_len - buf.len()) as u64;
-        bytes_read =
-            bytes_read.map_or_else(|| Some(consumed_bytes), |br| br.checked_add(consumed_bytes));
+        bytes_read = bytes_read.map_or(Some(consumed_bytes), |br| br.checked_add(consumed_bytes));
     }
     Ok(())
 }

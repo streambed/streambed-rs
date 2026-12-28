@@ -49,7 +49,7 @@ Streambed leverages Rust's characteristics of writing fast and efficient softwar
 
 ## Minimum supported Rust
 
-streambed-rs requires a minimum of Rust version 1.70.0 stable (June 2023), but the most recent stable version of Rust is recommended.
+streambed-rs requires Rust 1.89 or newer. The latest stable release is recommended.
 
 ## A brief history and why Rust
 

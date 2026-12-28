@@ -2,7 +2,7 @@
 
 use async_stream::stream;
 use futures_util::{Stream, StreamExt};
-use rand::thread_rng;
+use rand::rng;
 use serde::{de::DeserializeOwned, Serialize};
 use std::{marker::PhantomData, pin::Pin, vec::Vec};
 use streambed::{
@@ -145,7 +145,7 @@ where
             let mut buf = Vec::new();
             ciborium::ser::into_writer(item, &mut buf).map(|_| buf)
         };
-        encrypt_struct_with_secret(self.secret.clone(), serialize, thread_rng, &item)
+        encrypt_struct_with_secret(self.secret.clone(), serialize, rng, &item)
     }
 
     fn decode(&self, bytes: &mut [u8]) -> Option<A> {

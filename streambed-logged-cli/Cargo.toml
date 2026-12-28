@@ -8,15 +8,15 @@ repository.workspace = true
 description = "A CLI for a file-system-based commit log"
 
 [dependencies]
-clap = { workspace = true }
-env_logger = { workspace = true }
-humantime = { workspace = true }
-serde_json = { workspace = true }
-smol_str = { workspace = true }
-streambed = { workspace = true }
-streambed-logged = { workspace = true }
+clap.workspace = true
+env_logger.workspace = true
+humantime.workspace = true
+serde_json.workspace = true
+smol_str.workspace = true
+streambed.workspace = true
+streambed-logged.workspace = true
 tokio = { workspace = true, features = ["full"] }
-tokio-stream = { workspace = true }
+tokio-stream.workspace = true
 
 [[bin]]
 name = "logged"

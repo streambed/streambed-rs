@@ -85,9 +85,9 @@ impl VaultSecretStore {
         max_secrets_cached: usize,
         ttl_field: Option<&str>,
     ) -> Self {
-        let client = Client::builder().danger_accept_invalid_certs(tls_insecure);
+        let client = Client::builder().tls_danger_accept_invalid_certs(tls_insecure);
         let client = if let Some(cert) = server_cert {
-            client.add_root_certificate(cert)
+            client.tls_certs_merge([cert])
         } else {
             client
         };
